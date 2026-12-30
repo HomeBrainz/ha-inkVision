@@ -30,7 +30,7 @@ from custom_components.inkvision.audio_proxy import (
     AudioProxyData,
     _redact,
 )
-from custom_components.inkvision.const import DOMAIN
+from custom_components.inkvision.const import CONF_AUDIO_PROXY_BASE_URL, DOMAIN
 from custom_components.inkvision.playlist import (
     async_resolve_playlist,
     looks_like_playlist_url,
@@ -288,3 +288,72 @@ async def test_speaker_state_from_atmos_top_level_status(
     )
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == "idle"
+
+
+async def test_play_media_with_audio_proxy_base_url(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    mock_websocket: FakeWebSocketFactory,
+) -> None:
+    """Use the configured origin instead of HA's HTTPS URL, without changing the source."""
+    await async_process_ha_core_config(
+        hass, {"internal_url": "https://ha.example.com"}
+    )
+    base = "http://192.168.1.10:8123"
+    hass.config_entries.async_update_entry(
+        init_integration, options={CONF_AUDIO_PROXY_BASE_URL: base}
+    )
+    await hass.async_block_till_done()
+    await mock_websocket.wait_listening()
+    await mock_websocket.current.push(
+        {"type": "status_update", "data": {"speaker_wav_stream": True}}
+    )
+    aioclient_mock.post(f"{BASE_URL}/speaker/play", json={})
+
+    with patch(
+        "custom_components.inkvision.media_player.get_url",
+        return_value="https://ha.example.com",
+    ) as mock_get_url:
+        await _play_remote_stream(hass, init_integration)
+    mock_get_url.assert_not_called()
+
+    media_id = aioclient_mock.mock_calls[-1][2]["media_id"]
+    assert media_id.startswith(f"{base}{PROXY_URL_PREFIX}/{init_integration.entry_id}/")
+    assert media_id.endswith(".wav")
+    conversion = hass.data[DATA_AUDIO_PROXY].find(
+        init_integration.entry_id, media_id.rsplit("/", 1)[1].split(".")[0]
+    )
+    assert conversion.media_url == STREAM_URL
+    assert conversion.media_format == FORMAT_WAV
+
+    # Device-local sample playback must bypass the proxy even with an override.
+    sample_url = f"{BASE_URL}/speaker/sample.wav"
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "media_player", DOMAIN, f"{init_integration.entry_id}_speaker"
+    )
+    await hass.services.async_call(
+        MEDIA_PLAYER_DOMAIN,
+        SERVICE_PLAY_MEDIA,
+        {
+            ATTR_ENTITY_ID: entity_id,
+            ATTR_MEDIA_CONTENT_TYPE: "music",
+            ATTR_MEDIA_CONTENT_ID: sample_url,
+        },
+        blocking=True,
+    )
+    assert aioclient_mock.mock_calls[-1][2]["media_id"] == sample_url
+
+    # Removing the option restores automatic URL selection.
+    hass.config_entries.async_update_entry(init_integration, options={})
+    await hass.async_block_till_done()
+    await mock_websocket.wait_listening()
+    with patch(
+        "custom_components.inkvision.media_player.get_url",
+        return_value="http://ha.local:8123",
+    ) as mock_get_url:
+        await _play_remote_stream(hass, init_integration)
+    mock_get_url.assert_called_once_with(hass, prefer_external=False)
+    assert aioclient_mock.mock_calls[-1][2]["media_id"].startswith(
+        f"http://ha.local:8123{PROXY_URL_PREFIX}/"
+    )

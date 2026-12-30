@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 import voluptuous as vol
@@ -21,7 +23,13 @@ try:
 except ImportError:  # pragma: no cover - fallback for older HA cores
     from homeassistant.components.zeroconf import ZeroconfServiceInfo
 
-from .const import CONF_CUSTOM_SCREEN_PREFIX, CUSTOM_SCREEN_SLOTS, DOMAIN, LEGACY_DOMAIN
+from .const import (
+    CONF_AUDIO_PROXY_BASE_URL,
+    CONF_CUSTOM_SCREEN_PREFIX,
+    CUSTOM_SCREEN_SLOTS,
+    DOMAIN,
+    LEGACY_DOMAIN,
+)
 from .legacy_migration import CONF_MIGRATE_FROM
 
 _LOGGER = logging.getLogger(__name__)
@@ -289,8 +297,46 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
 
+def normalize_audio_proxy_base_url(value: str) -> str:
+    """Validate an optional plain-HTTP origin and remove a trailing slash."""
+    value = value.strip()
+    if not value:
+        return ""
+
+    # Only an origin is supported: the integration appends its own proxy path.
+    if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError("Invalid audio proxy URL")
+    if any(char in value for char in ("?", "#", "\\")):
+        raise ValueError("Invalid audio proxy URL")
+
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme != "http"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+    ):
+        raise ValueError("Invalid audio proxy URL")
+
+    # urlsplit validates bracketed IPv6 syntax and .port checks the port range.
+    # Require a non-empty numeric port, if present, and a valid host spelling.
+    if not re.fullmatch(
+        r"(?:\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9.-]+)(?::[0-9]+)?",
+        parsed.netloc,
+    ) or parsed.port == 0:
+        raise ValueError("Invalid audio proxy URL")
+    if not parsed.netloc.startswith("[") and not all(
+        re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+        for label in parsed.hostname.removesuffix(".").split(".")
+    ):
+        raise ValueError("Invalid audio proxy URL")
+
+    return f"http://{parsed.netloc}"
+
+
 class OptionsFlowHandler(config_entries.OptionsFlow):
-    """Custom rotation screen templates."""
+    """Custom rotation screen templates and audio proxy settings."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         # Not self.config_entry: newer cores set that themselves and warn when a flow assigns it.
@@ -299,21 +345,44 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Edit the template behind each custom screen slot."""
+        """Edit custom screen templates and the optional audio proxy base URL."""
+        errors: dict[str, str] = {}
+        values = self._entry.options if user_input is None else user_input
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            try:
+                base_url = normalize_audio_proxy_base_url(
+                    user_input.get(CONF_AUDIO_PROXY_BASE_URL, "")
+                )
+            except ValueError:
+                errors[CONF_AUDIO_PROXY_BASE_URL] = "invalid_audio_proxy_base_url"
+            else:
+                options = dict(user_input)
+                if base_url:
+                    options[CONF_AUDIO_PROXY_BASE_URL] = base_url
+                else:
+                    options.pop(CONF_AUDIO_PROXY_BASE_URL, None)
+                return self.async_create_entry(title="", data=options)
 
         schema = {}
         for slot in range(1, CUSTOM_SCREEN_SLOTS + 1):
             key = f"{CONF_CUSTOM_SCREEN_PREFIX}{slot}"
-            current = self._entry.options.get(key)
+            current = values.get(key)
             schema[vol.Optional(key, description={"suggested_value": current} if current else None)] = (
                 TemplateSelector()
             )
 
+        current = values.get(CONF_AUDIO_PROXY_BASE_URL)
+        schema[
+            vol.Optional(
+                CONF_AUDIO_PROXY_BASE_URL,
+                description={"suggested_value": current} if current else None,
+            )
+        ] = str
+
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(schema),
+            errors=errors,
             # Passed as a placeholder: braces in translation strings are placeholders themselves.
             description_placeholders={"example": "{{ states('sensor.outdoor_temperature') }}°C"},
         )

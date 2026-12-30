@@ -14,6 +14,7 @@ DEFAULT_SCAN_INTERVAL = 30
 
 # Configuration
 CONF_HOST = "host"
+CONF_AUDIO_PROXY_BASE_URL = "audio_proxy_base_url"
 
 # Custom rotation screens: options "custom_screen_1".."custom_screen_4" hold templates
 CONF_CUSTOM_SCREEN_PREFIX = "custom_screen_"
