@@ -22,7 +22,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import InkVisionDataUpdateCoordinator
 from .audio_proxy import FORMAT_MP3, FORMAT_WAV, async_setup_audio_proxy
-from .const import DOMAIN, MANUFACTURER, MODEL
+from .const import CONF_AUDIO_PROXY_BASE_URL, DOMAIN, MANUFACTURER, MODEL
 from .playlist import async_resolve_playlist
 
 _LOGGER = logging.getLogger(__name__)
@@ -308,7 +308,9 @@ class InkVisionSpeakerEntity(CoordinatorEntity, MediaPlayerEntity):
             self.config_entry.entry_id, source_url, media_format
         )
         try:
-            base = get_url(self.hass, prefer_external=False)
+            base = self.config_entry.options.get(CONF_AUDIO_PROXY_BASE_URL) or get_url(
+                self.hass, prefer_external=False
+            )
         except Exception:
             _LOGGER.warning("No internal Home Assistant URL; playing media directly")
             return self._to_device_url(source_url)

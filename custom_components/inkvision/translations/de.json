@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "inkVision",
+        "description": "Richte dein inkVision-Gerät ein",
+        "data": {
+          "host": "IP-Adresse oder Hostname des Geräts"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum Gerät fehlgeschlagen. Prüfe die IP-Adresse und stelle sicher, dass das Gerät eingeschaltet und mit deinem Netzwerk verbunden ist.",
+      "invalid_device": "Das Gerät unter dieser Adresse scheint kein inkVision-Gerät zu sein.",
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten"
+    },
+    "abort": {
+      "already_configured": "Das Gerät ist bereits eingerichtet",
+      "cannot_connect": "Das gefundene Gerät konnte nicht erreicht werden",
+      "invalid_device": "Der gefundene Dienst ist kein inkVision-Gerät",
+      "legacy_entry_missing": "Der zu übernehmende HomeBrainz-Eintrag existiert nicht mehr"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "inkVision-Optionen",
+        "description": "Vorlagen für bis zu 4 benutzerdefinierte Anzeigen. Jede Anzeige mit Text wird nach den regulären Anzeigen in die Rotation aufgenommen und bei Änderungen ihrer Vorlage aktualisiert. Leere Felder entfernen die jeweilige Anzeige. Beispiel: `{example}`. Langer Text wird gescrollt. Erfordert eine Firmware mit Unterstützung für benutzerdefinierte Anzeigen. Die optionale Audioproxy-Basis-URL überschreibt die automatische URL-Auswahl nur für die Lautsprecherwiedergabe.",
+        "data": {
+          "custom_screen_1": "Benutzerdefinierte Anzeige 1",
+          "custom_screen_2": "Benutzerdefinierte Anzeige 2",
+          "custom_screen_3": "Benutzerdefinierte Anzeige 3",
+          "custom_screen_4": "Benutzerdefinierte Anzeige 4",
+          "audio_proxy_base_url": "Audioproxy-Basis-URL (optional)"
+        },
+        "data_description": {
+          "audio_proxy_base_url": "Gib eine lokale, vom Lautsprecher erreichbare HTTP-Basisadresse an, z. B. http://192.168.1.10:8123, ohne Pfad. Leer lassen, um die konfigurierte Home-Assistant-URL zu verwenden."
+        }
+      }
+    },
+    "error": {
+      "invalid_audio_proxy_base_url": "Gib eine gültige HTTP-Basis-URL ohne Anmeldedaten, Pfad, Abfrageparameter oder Fragment ein (oder lasse das Feld leer)."
+    }
+  },
+  "entity": {
+    "select": {
+      "button_action": {
+        "state": {
+          "none": "Keine Aktion (nur Home Assistant)",
+          "brightness_up": "Helligkeit erhöhen",
+          "brightness_down": "Helligkeit verringern",
+          "next_screen": "Nächste Anzeige",
+          "prev_screen": "Vorherige Anzeige",
+          "toggle_screen": "Anzeige ein/aus"
+        }
+      }
+    }
+  },
+  "issues": {
+    "legacy_folder": {
+      "title": "Alte HomeBrainz-Integration entfernen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Alte HomeBrainz-Integration entfernen",
+            "description": "Die HomeBrainz-Integration heißt jetzt inkVision und deine Geräte wurden dorthin verschoben. HACS hat den Ordner der alten Integration unter `{path}` zurückgelassen. Solange er vorhanden ist, können Geräte weiterhin als „HomeBrainz“ erkannt werden. Die alten Einträge bleiben bis dahin deaktiviert unter HomeBrainz und werden anschließend automatisch entfernt.\n\nWähle **Absenden**, um den Ordner zu löschen, und starte anschließend Home Assistant neu."
+          }
+        }
+      }
+    },
+    "legacy_service": {
+      "title": "Die Aktion {old} wurde umbenannt",
+      "description": "Eine Automation oder ein Skript hat `{old}` aufgerufen. Die Aktion funktioniert vorerst weiterhin. Ändere sie bitte zu `{new}` und ignoriere anschließend diesen Hinweis."
+    },
+    "legacy_duplicate": {
+      "title": "{title} ist zweimal eingerichtet",
+      "description": "{title} wurde in inkVision hinzugefügt und existiert noch unter dem alten Namen HomeBrainz. Entferne den HomeBrainz-Eintrag unter **Einstellungen** > **Geräte & Dienste**."
+    }
+  }
+}

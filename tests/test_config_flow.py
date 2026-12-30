@@ -20,9 +20,10 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.inkvision.config_flow import (
     _decode_discovery_value,
     _extract_device_info,
+    normalize_audio_proxy_base_url,
     normalize_host,
 )
-from custom_components.inkvision.const import DOMAIN
+from custom_components.inkvision.const import CONF_AUDIO_PROXY_BASE_URL, DOMAIN
 
 from .conftest import BASE_URL, HOST, INFO_PAYLOAD, MAC
 
@@ -378,6 +379,7 @@ async def test_options_flow(
         "custom_screen_2",
         "custom_screen_3",
         "custom_screen_4",
+        CONF_AUDIO_PROXY_BASE_URL,
     }
     assert "{{" in result["description_placeholders"]["example"]
 
@@ -414,6 +416,7 @@ async def test_options_flow_suggests_current_templates(
         "custom_screen_2": "{{ now().hour }}",
         "custom_screen_3": None,
         "custom_screen_4": None,
+        CONF_AUDIO_PROXY_BASE_URL: None,
     }
 
 
@@ -460,3 +463,99 @@ def test_extract_device_info_markers(payload: dict[str, Any], title: str) -> Non
 def test_extract_device_info_rejects_unmarked_payload() -> None:
     """Test a JSON object with no inkVision markers is not identified as one."""
     assert _extract_device_info({"status": "ok", "uptime": 12}, HOST) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("", ""),
+        ("   ", ""),
+        ("http://192.168.1.10:8123", "http://192.168.1.10:8123"),
+        ("  http://ha.local:8123/  ", "http://ha.local:8123"),
+        ("http://homeassistant", "http://homeassistant"),
+        ("http://[fd00::1]:8123/", "http://[fd00::1]:8123"),
+    ],
+)
+def test_normalize_audio_proxy_base_url(value: str, expected: str) -> None:
+    """Test optional HTTP origins and trailing slash normalization."""
+    assert normalize_audio_proxy_base_url(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://ha.example.com",
+        "ftp://ha.local",
+        "ha.local:8123",
+        "http://",
+        "http://user:pass@ha.local",
+        "http://ha.local/api",
+        "http://ha.local?token=abc",
+        "http://ha.local?",
+        "http://ha.local#fragment",
+        "http://ha.local#",
+        "http://ha.local:abc",
+        "http://ha.local:",
+        "http://ha.local:0",
+        "http://ha.local:65536",
+        "http://ha local",
+        "http://ha.local\\evil",
+        "http://[fd00::1",
+        "http://bad..local",
+        "http://ha.local..",
+        "http://-bad.local",
+    ],
+)
+def test_invalid_audio_proxy_base_url(value: str) -> None:
+    """Test malformed or unsupported origins are rejected."""
+    with pytest.raises(ValueError):
+        normalize_audio_proxy_base_url(value)
+
+
+async def test_options_flow_audio_proxy_base_url(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Reject invalid input, save a normalized URL, suggest it, and clear it."""
+    mock_config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    flow_id = result["flow_id"]
+    template = "{{ now().hour }}"
+
+    result = await hass.config_entries.options.async_configure(
+        flow_id,
+        {"custom_screen_1": template, CONF_AUDIO_PROXY_BASE_URL: "https://ha.example.com"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {
+        CONF_AUDIO_PROXY_BASE_URL: "invalid_audio_proxy_base_url"
+    }
+    suggested = {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in result["data_schema"].schema
+    }
+    assert suggested["custom_screen_1"] == template
+    assert suggested[CONF_AUDIO_PROXY_BASE_URL] == "https://ha.example.com"
+    assert not mock_config_entry.options
+
+    result = await hass.config_entries.options.async_configure(
+        flow_id,
+        {"custom_screen_1": template, CONF_AUDIO_PROXY_BASE_URL: "http://ha.local:8123/"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mock_config_entry.options == {
+        "custom_screen_1": template,
+        CONF_AUDIO_PROXY_BASE_URL: "http://ha.local:8123",
+    }
+
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    suggested = {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in result["data_schema"].schema
+    }
+    assert suggested[CONF_AUDIO_PROXY_BASE_URL] == "http://ha.local:8123"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"custom_screen_1": template, CONF_AUDIO_PROXY_BASE_URL: ""},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mock_config_entry.options == {"custom_screen_1": template}

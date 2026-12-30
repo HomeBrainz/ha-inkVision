@@ -24,15 +24,22 @@
   "options": {
     "step": {
       "init": {
-        "title": "Custom screens",
-        "description": "Templates for up to 4 custom screens. Each one with text joins the display rotation after the regular screens and updates whenever its template changes. Leave a field empty to remove that screen. Example: `{example}`. Long text scrolls. Needs firmware with custom screen support.",
+        "title": "inkVision options",
+        "description": "Templates for up to 4 custom screens. Each one with text joins the display rotation after the regular screens and updates whenever its template changes. Leave a field empty to remove that screen. Example: `{example}`. Long text scrolls. Needs firmware with custom screen support. The optional audio proxy base URL overrides automatic URL selection for speaker playback only.",
         "data": {
           "custom_screen_1": "Custom screen 1",
           "custom_screen_2": "Custom screen 2",
           "custom_screen_3": "Custom screen 3",
-          "custom_screen_4": "Custom screen 4"
+          "custom_screen_4": "Custom screen 4",
+          "audio_proxy_base_url": "Audio proxy base URL (optional)"
+        },
+        "data_description": {
+          "audio_proxy_base_url": "Enter a local HTTP origin reachable from the speaker, e.g. http://192.168.1.10:8123, without a path. Leave empty to use Home Assistant's configured URL."
         }
       }
+    },
+    "error": {
+      "invalid_audio_proxy_base_url": "Enter a valid HTTP base URL without credentials, a path, query or fragment (or leave it empty)."
     }
   },
   "entity": {

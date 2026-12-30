@@ -127,6 +127,29 @@ Each device has its own settings page. Open it from the device page in Home Assi
 2. Check that the volume is not muted or set very low
 3. Check the Home Assistant logs for messages from the inkVision integration
 
+4. If Home Assistant is accessed via HTTPS (for example through a reverse proxy), configure a local HTTP base URL for the audio proxy.
+
+Atmos firmware requires plain HTTP for audio playback. Home Assistant transcodes
+media with FFmpeg and serves it through its existing web server. The URL used by
+the speaker can be different from the URL used by browsers and media sources.
+
+Under **Settings** > **Devices & Services** > **inkVision** > **Configure**,
+set **Audio proxy base URL (optional)** for the device to an HTTP origin that
+the speaker can reach, for example `http://192.168.1.10:8123` (replace the address
+and port with those of your Home Assistant instance). Do not include an API path,
+credentials, query or fragment. A trailing slash is accepted.
+Leave the field empty to retain automatic URL selection.
+
+This is useful when HTTPS terminates at a reverse proxy and Home Assistant's
+existing HTTP listener is reachable on the local network. The option does not
+start a new listener, change Home Assistant's URLs or disable TLS. If Home
+Assistant itself only listens for HTTPS, an existing, appropriately restricted
+HTTP reverse proxy serving the inkVision audio proxy route is required instead.
+Keep plain HTTP traffic on a trusted local network and restrict access with
+firewall rules; do not expose Home Assistant's HTTP port to the internet. Audio
+and its temporary proxy URLs are not encrypted over HTTP. The option validates
+URL syntax, not reachability from the device.
+
 ### Some sensors are missing
 
 Sensors are created only for the hardware your device has. If an expected sensor is missing, update the firmware and reload the integration.
